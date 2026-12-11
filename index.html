@@ -32,6 +32,7 @@ input:focus,select:focus{outline:2px solid var(--ac);outline-offset:0}
 .big{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}.big div{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px}.big b{font-size:22px;display:block}
 nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
 nav button{flex:1;background:none;border:0;color:var(--mut);padding:16px 4px;font:inherit;font-size:15px;cursor:pointer}nav button.on{color:var(--tx);box-shadow:inset 0 2px var(--ac)}
+.lk{color:var(--ac);text-decoration:underline}
 svg{width:100%;height:auto;display:block}
 </style></head><body><div id="app"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.1/dist/umd/supabase.js"></script>
@@ -50,6 +51,9 @@ const fx=id=>{for(const d of S.routine.days)for(const e of d.exercises)if(e.id==
 const rp=(e,i)=>{const a=String(e.reps).split(',').map(s=>s.trim()).filter(Boolean);return a[i]??a[a.length-1]??'0'};
 const xs=e=>S.draft.ex[e.id]||(S.draft.ex[e.id]={w:+e.weight||0,done:[],rest:false});
 
+const normUrl=v=>{v=String(v||'').trim();if(!v)return '';if(!/^https?:\/\//i.test(v))v='https://'+v;try{const u=new URL(v);return /^https?:$/.test(u.protocol)&&v.length<=500?u.href:null}catch{return null}};
+const lk=e=>{const l=normUrl(e.link);return l?`<a class=lk href="${esc(l)}" target="_blank" rel="noopener noreferrer">${esc(e.name)}</a> <span class=muted>(ver link)</span>`:esc(e.name)};
+const pr=()=>S.routine.presets||(S.routine.presets=[]);
 /* ---------- Autenticacion: usuario + PIN (se mapea a email/clave de Supabase Auth) ---------- */
 const mail=u=>u.trim().toLowerCase().replace(/[^a-z0-9]/g,'')+'@gymtracker.app';
 async function auth(m){const u=$('#u').value,p=$('#p').value,er=t=>$('#er').textContent=t;
@@ -109,7 +113,7 @@ function finish(){const dr=S.draft,d=day(dr.day);if(!d||dr.saving)return;dr.savi
  S.draft={t:Date.now(),day:null};save('draft',S.draft);mark('draft');view='hist';sub=s.id;render()}
 function workout(d,dr){let tot=0,dn=0;
  const h=d.exercises.map(e=>{const x=xs(e),n=+e.sets||1,c=x.done.filter(Boolean).length;tot+=n;dn+=c;
- return `<div class=card><h3>${esc(e.name)}</h3><div class=muted>${n} series × ${esc(e.reps)} rep. · descanso ${e.rest} s</div>
+ return `<div class=card><h3>${lk(e)}</h3><div class=muted>${n} series × ${esc(e.reps)} rep. · descanso ${e.rest} s</div>
  <div class=wt><button class=btn onclick="wchg('${e.id}',-1)">−</button><input inputmode=decimal value="${x.w}" onchange="wset('${e.id}',this.value)"><span>kg</span><button class=btn onclick="wchg('${e.id}',1)">+</button></div>
  ${Array.from({length:n},(_,i)=>`<div class="set ${x.done[i]?'on':''}" onclick="tg('${e.id}',${i})"><i class=box></i>Serie ${i+1} — ${esc(rp(e,i))} repeticiones</div>`).join('')}
  <div class=muted style="margin:6px 0">${c} de ${n} series completadas</div>
@@ -128,17 +132,40 @@ const rmEx=i=>{if(confirm('¿Eliminar el ejercicio?')){day(sub).exercises.splice
 const d_=(k,v)=>{day(sub)[k]=v;rc()};
 function e_(i,k,v,r){const e=day(sub).exercises[i],n=parseFloat(String(v).replace(',','.'));
  if(k=='name')e.name=v;else if(k=='reps'){e.reps=v.replace(/[^0-9,]/g,'')||'10';const c=e.reps.split(',').filter(Boolean).length;if(c>1)e.sets=c}
- else if(k=='weight')e.weight=v===''?null:(n||0);else if(k=='sets')e.sets=Math.max(1,parseInt(v)||1);else e[k]=Math.max(0,n||0);rc();if(r)render()}
+ else if(k=='link'){const l=normUrl(v);if(l===null){alert('Link inválido. Usá una dirección http o https.');render();return}e.link=l}else if(k=='weight')e.weight=v===''?null:(n||0);else if(k=='sets')e.sets=Math.max(1,parseInt(v)||1);else e[k]=Math.max(0,n||0);rc();if(r)render()}
 function editDay(d){return `<button class=btn onclick="sub=null;render()">Volver</button><h2>${esc(d.name)}</h2>
  <div class=card><label>Día</label><input value="${esc(d.name)}" oninput="d_('name',this.value)"><label>Enfoque</label><input value="${esc(d.title)}" oninput="d_('title',this.value)"></div>`+
  d.exercises.map((e,i)=>`<div class=card><label>Ejercicio</label><input value="${esc(e.name)}" oninput="e_(${i},'name',this.value)">
  <div class=g2><div><label>Series</label><input inputmode=numeric value="${e.sets}" onchange="e_(${i},'sets',this.value,1)"></div><div><label>Repeticiones</label><input value="${esc(e.reps)}" onchange="e_(${i},'reps',this.value,1)"></div>
  <div><label>Descanso (s)</label><input inputmode=numeric value="${e.rest}" onchange="e_(${i},'rest',this.value)"></div><div><label>Peso ref. (kg)</label><input inputmode=decimal value="${e.weight??''}" onchange="e_(${i},'weight',this.value)"></div>
  <div><label>Incremento (kg)</label><input inputmode=decimal value="${e.step}" onchange="e_(${i},'step',this.value)"></div></div>
- <div class=muted style="margin-top:8px">Repeticiones distintas por serie: separadas por coma (10,10,8,8).</div>
+ <div class=muted style="margin-top:8px">Repeticiones distintas por serie: separadas por coma (10,10,8,8).</div><label>Link del ejercicio</label><input type=url inputmode=url placeholder="https://" value="${esc(e.link||'')}" onchange="e_(${i},'link',this.value,1)">
  <button class=btn onclick="swap(day(sub).exercises,${i},${i-1})">Subir</button><button class=btn onclick="swap(day(sub).exercises,${i},${i+1})">Bajar</button><button class=btn onclick="dupEx(${i})">Duplicar</button><button class="btn dng" onclick="rmEx(${i})">Eliminar</button></div>`).join('')+
  `<button class="btn pri" onclick=addEx()>Agregar ejercicio</button>`}
 
+/* ---------- Presets (guardados en routine.presets, se sincronizan con la rutina) ---------- */
+function savePreset(){if(!S.routine.days.length)return alert('No hay días para guardar.');const n=(prompt('Nombre del preset')||'').trim().slice(0,60);if(!n)return;pr().push({id:uid(),name:n,created:Date.now(),days:JSON.parse(JSON.stringify(S.routine.days))});rcr()}
+function rnP(id){const p=pr().find(x=>x.id==id);if(!p)return;const n=(prompt('Nuevo nombre',p.name)||'').trim().slice(0,60);if(!n)return;p.name=n;rcr()}
+function rmP(id){const p=pr().find(x=>x.id==id);if(p&&confirm('¿Eliminar el preset "'+p.name+'"?')){S.routine.presets=pr().filter(x=>x.id!=id);rcr()}}
+async function shP(id){const p=pr().find(x=>x.id==id);if(!p)return;
+ const fn=(p.name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'preset')+'.json',
+ f=new File([JSON.stringify({app:'gym-tracker',type:'preset',v:1,name:p.name,days:p.days},null,1)],fn,{type:'application/json'});
+ if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:p.name});return}catch(e){if(e.name=='AbortError')return}}
+ const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=fn;a.click()}
+function cleanPreset(o){const s=(v,n)=>typeof v=='string'?v.trim().slice(0,n):'',num=(v,a,b,d)=>{v=parseFloat(v);return isFinite(v)&&v>=a&&v<=b?v:d};
+ if(!o||o.app!='gym-tracker'||o.type!='preset'||!Array.isArray(o.days)||!o.days.length||o.days.length>30)return null;
+ const days=[];for(const d of o.days){if(!d||!Array.isArray(d.exercises)||d.exercises.length>60)return null;const ex=[];
+  for(const e of d.exercises){const name=s(e&&e.name,80);if(!name)return null;
+   const reps=/^\d+(,\d+)*$/.test(String(e.reps))&&String(e.reps).length<=60?String(e.reps):'10',c=reps.split(',').length;
+   ex.push({id:uid(),name,sets:c>1?c:Math.round(num(e.sets,1,20,3)),reps,rest:num(e.rest,0,3600,90),weight:e.weight==null||e.weight===''?null:num(e.weight,0,2000,null),step:num(e.step,0,500,2.5),link:normUrl(e.link)||''})}
+  days.push({id:uid(),name:s(d.name,60)||'Día',title:s(d.title,80),exercises:ex})}
+ return{name:s(o.name,60)||'Preset',days}}
+function impFile(inp){const f=inp.files[0];inp.value='';if(!f)return;if(f.size>524288)return alert('Archivo demasiado grande (máx. 512 KB).');
+ f.text().then(t=>{let p;try{p=cleanPreset(JSON.parse(t))}catch{p=null}
+  if(!p)return alert('Archivo inválido: no es un preset de Gym Tracker.');
+  const n=p.days.reduce((a,d)=>a+d.exercises.length,0);
+  if(!confirm('Importar "'+p.name+'"\n'+p.days.length+' días, '+n+' ejercicios.\nSe agregarán a tu rutina actual sin borrar nada.\n¿Importar?'))return;
+  S.routine.days.push(...p.days);rcr()}).catch(()=>alert('No se pudo leer el archivo.'))}
 /* ---------- Progreso e historial ---------- */
 function chart(p){const W=320,H=150,pd=28,w=p.map(x=>x.w),mx=Math.max(...w),mn=Math.min(...w),rg=mx-mn||1;
  const X=i=>p.length>1?pd+i*(W-pd-10)/(p.length-1):W/2,Y=v=>H-pd-(v-mn)/rg*(H-pd-14);
@@ -151,7 +178,8 @@ const V={};
 V.train=()=>{const dr=S.draft;if(dr.day){const d=day(dr.day);if(d)return workout(d,dr)}
  return `<h2>Entrenar</h2>${S.routine.days.length?'<div class=grid>'+S.routine.days.map(d=>`<button class=day onclick="start('${d.id}')"><small>${esc(d.name)}</small>${esc(d.title)||'Sin enfoque'}</button>`).join('')+'</div>':'<p class=muted>No hay días configurados. Creá tu rutina en Configurar.</p>'}`};
 V.cfg=()=>{if(sub){const d=day(sub);if(d)return editDay(d)}
- return `<h2>Configurar rutinas</h2>${S.routine.days.map((d,i)=>`<div class=card><b>${esc(d.name)}</b><div class=muted>${esc(d.title)} · ${d.exercises.length} ejercicios</div><button class=btn onclick="sub='${d.id}';render()">Editar</button><button class=btn onclick="swap(S.routine.days,${i},${i-1})">Subir</button><button class=btn onclick="swap(S.routine.days,${i},${i+1})">Bajar</button><button class="btn dng" onclick="rmDay('${d.id}')">Eliminar</button></div>`).join('')}<button class="btn pri" onclick=addDay()>Agregar día</button>`};
+ return `<h2>Configurar rutinas</h2>${S.routine.days.map((d,i)=>`<div class=card><b>${esc(d.name)}</b><div class=muted>${esc(d.title)} · ${d.exercises.length} ejercicios</div><button class=btn onclick="sub='${d.id}';render()">Editar</button><button class=btn onclick="swap(S.routine.days,${i},${i-1})">Subir</button><button class=btn onclick="swap(S.routine.days,${i},${i+1})">Bajar</button><button class="btn dng" onclick="rmDay('${d.id}')">Eliminar</button></div>`).join('')}<button class="btn pri" onclick=addDay()>Agregar día</button>
+ <h2 style="margin-top:28px">Mis presets</h2>${pr().map(p=>`<div class=card><b>${esc(p.name)}</b><div class=muted>${(p.days||[]).length} días</div><button class=btn onclick="shP('${p.id}')">Exportar</button><button class=btn onclick="rnP('${p.id}')">Renombrar</button><button class="btn dng" onclick="rmP('${p.id}')">Eliminar</button></div>`).join('')}<button class="btn pri" onclick=savePreset()>Guardar rutina actual como preset</button><button class="btn pri" style="margin-top:8px;background:none;color:var(--tx);border-color:var(--line)" onclick="$('#pf').click()">Importar preset</button><input type=file id=pf accept=".json,application/json" hidden onchange=impFile(this)>`};
 V.prog=()=>{const names=[...new Set(S.sessions.flatMap(s=>s.data.exercises.map(e=>e.name)))].sort();
  if(!names.length)return '<h2>Progreso</h2><p class=muted>Sin datos registrados.</p>';if(!names.includes(pex))pex=names[0];
  const from=prange?Date.now()-prange*864e5:0,pts=S.sessions.filter(s=>new Date(s.performed_at)>=from).map(s=>{const e=s.data.exercises.find(x=>x.name==pex);return e&&e.sets.some(z=>z.done)?{t:s.performed_at,w:+e.weight}:null}).filter(Boolean).sort((a,b)=>a.t<b.t?-1:1);
