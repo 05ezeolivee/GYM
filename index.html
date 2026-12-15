@@ -49,7 +49,10 @@ const setStat=t=>{stat=t;const e=$('#st');if(e)e.textContent=t};
 const day=id=>S.routine.days.find(d=>d.id==id);
 const fx=id=>{for(const d of S.routine.days)for(const e of d.exercises)if(e.id==id)return e};
 const rp=(e,i)=>{const a=String(e.reps).split(',').map(s=>s.trim()).filter(Boolean);return a[i]??a[a.length-1]??'0'};
-const xs=e=>S.draft.ex[e.id]||(S.draft.ex[e.id]={w:+e.weight||0,done:[],rest:false});
+/* Peso de la sesión anterior del mismo ejercicio (por nombre, igual que Progreso): la más reciente con alguna serie hecha. */
+const nk=n=>String(n||'').trim().toLowerCase();
+function prevW(name){let b=null,bt='';for(const s of S.sessions){const e=s.data.exercises.find(z=>nk(z.name)==nk(name));if(e&&e.sets.some(z=>z.done)&&s.performed_at>bt){b=e.weight;bt=s.performed_at}}return b}
+const xs=e=>S.draft.ex[e.id]||(S.draft.ex[e.id]={w:+e.weight||0,done:[]});
 
 const normUrl=v=>{v=String(v||'').trim();if(!v)return '';if(!/^https?:\/\//i.test(v))v='https://'+v;try{const u=new URL(v);return /^https?:$/.test(u.protocol)&&v.length<=500?u.href:null}catch{return null}};
 const lk=e=>{const l=normUrl(e.link);return l?`<a class=lk href="${esc(l)}" target="_blank" rel="noopener noreferrer">${esc(e.name)}</a> <span class=muted>(ver link)</span>`:esc(e.name)};
@@ -84,7 +87,7 @@ function subscribe(){const f='user_id=eq.'+S.user.id,o=t=>({event:'*',schema:'pu
 async function boot(){const{data:{session}}=await sb.auth.getSession();if(!session)return renderLogin();
  S.user=session.user;S.routine=load('routine',{days:[],t:0});S.draft=load('draft',{t:0,day:null});S.sessions=load('sessions',[]);
  render();await pull();subscribe()}
-addEventListener('online',pull);document.addEventListener('visibilitychange',()=>{if(!document.hidden)pull()});
+addEventListener('online',pull);document.addEventListener('visibilitychange',()=>{if(!document.hidden){pull();if(S.user&&view=='train'&&!S.draft.day&&!/INPUT|SELECT/.test(document.activeElement?.tagName||''))render()}});
 
 /* ---------- Temporizador de descanso ---------- */
 const T={};let ti;const tfmt=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
@@ -104,21 +107,20 @@ function start(id){const d=day(id);Object.keys(T).forEach(k=>delete T[k]);S.draf
 function wchg(id,s){const e=fx(id),x=xs(e);x.w=Math.max(0,Math.round((x.w+s*(+e.step||2.5))*100)/100);pd()}
 function wset(id,v){xs(fx(id)).w=Math.max(0,parseFloat(String(v).replace(',','.'))||0);pd()}
 function tg(id,i){const x=xs(fx(id));x.done[i]=!x.done[i];pd()}
-function trest(id){const x=xs(fx(id));x.rest=!x.rest;pd()}
 function cancel(){if(!confirm('¿Cancelar el entrenamiento? Se pierden los datos no guardados.'))return;S.draft={t:Date.now(),day:null};pd()}
 function finish(){const dr=S.draft,d=day(dr.day);if(!d||dr.saving)return;dr.saving=1;$('#fin').disabled=true;
- const ex=d.exercises.map(e=>{const x=xs(e),n=+e.sets||1;return{name:e.name,weight:x.w,rest:+e.rest,restDone:x.rest,sets:Array.from({length:n},(_,i)=>({reps:rp(e,i),done:!!x.done[i]}))}});
+ const ex=d.exercises.map(e=>{const x=xs(e),n=+e.sets||1;return{name:e.name,weight:x.w,rest:+e.rest,sets:Array.from({length:n},(_,i)=>({reps:rp(e,i),done:!!x.done[i]}))}});
  const s={id:dr.sid,performed_at:new Date().toISOString(),day_name:d.name+' - '+d.title,data:{exercises:ex}};
  S.sessions=[s,...S.sessions.filter(z=>z.id!=s.id)];save('sessions',S.sessions);save('pending',[...load('pending',[]).filter(z=>z.id!=s.id),s]);
  S.draft={t:Date.now(),day:null};save('draft',S.draft);mark('draft');view='hist';sub=s.id;render()}
 function workout(d,dr){let tot=0,dn=0;
  const h=d.exercises.map(e=>{const x=xs(e),n=+e.sets||1,c=x.done.filter(Boolean).length;tot+=n;dn+=c;
  return `<div class=card><h3>${lk(e)}</h3><div class=muted>${n} series × ${esc(e.reps)} rep. · descanso ${e.rest} s</div>
+ <div class=muted style="margin-top:10px">Sesión anterior: <b style="color:var(--tx)">${prevW(e.name)==null?'—':fmt(prevW(e.name))+' kg'}</b></div>
  <div class=wt><button class=btn onclick="wchg('${e.id}',-1)">−</button><input inputmode=decimal value="${x.w}" onchange="wset('${e.id}',this.value)"><span>kg</span><button class=btn onclick="wchg('${e.id}',1)">+</button></div>
  ${Array.from({length:n},(_,i)=>`<div class="set ${x.done[i]?'on':''}" onclick="tg('${e.id}',${i})"><i class=box></i>Serie ${i+1} — ${esc(rp(e,i))} repeticiones</div>`).join('')}
  <div class=muted style="margin:6px 0">${c} de ${n} series completadas</div>
- <div class=rest><b data-t="${e.id}" data-r="${e.rest}"></b><button class=btn id="b_${e.id}" onclick="tstart('${e.id}',${e.rest})"></button><button class=btn onclick="treset('${e.id}',${e.rest})">Reiniciar</button></div>
- <div class="set ${x.rest?'on':''}" onclick="trest('${e.id}')"><i class=box></i>Descanso realizado</div></div>`}).join('');
+ <div class=rest><b data-t="${e.id}" data-r="${e.rest}"></b><button class=btn id="b_${e.id}" onclick="tstart('${e.id}',${e.rest})"></button><button class=btn onclick="treset('${e.id}',${e.rest})">Reiniciar</button></div></div>`}).join('');
  return `<h2>${esc(d.name)} — ${esc(d.title)}</h2><div class=bar><i style="width:${tot?dn/tot*100:0}%"></i></div><div class=muted style="margin-bottom:12px">Progreso total: ${dn} de ${tot} series</div>${h}<button class="btn pri" id=fin onclick=finish()>Finalizar entrenamiento y guardar</button><button class=btn onclick=cancel()>Cancelar entrenamiento</button>`}
 
 /* ---------- Configuracion ---------- */
@@ -174,9 +176,19 @@ function chart(p){const W=320,H=150,pd=28,w=p.map(x=>x.w),mx=Math.max(...w),mn=M
  <text x=${pd} y=${H-8} fill="#8da2c4" font-size=10>${fdate(p[0].t)}</text><text x=${W-6} y=${H-8} fill="#8da2c4" font-size=10 text-anchor=end>${fdate(p.at(-1).t)}</text></svg>`}
 function exp(){const b=new Blob([JSON.stringify({routine:S.routine,sessions:S.sessions},null,1)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='gym-tracker-'+new Date().toISOString().slice(0,10)+'.json';a.click()}
 
+/* ---------- Día de hoy según la hora de Montevideo ---------- */
+const WD=['domingo','lunes','martes','miércoles','jueves','viernes','sábado'],EN={Sun:0,Mon:1,Tue:2,Wed:3,Thu:4,Fri:5,Sat:6};
+const na=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+function hoyNombre(){try{const w=new Intl.DateTimeFormat('en-US',{weekday:'short',timeZone:'America/Montevideo'}).format(new Date());if(w in EN)return WD[EN[w]]}catch{}return WD[new Date().getDay()]}
+function diaHoy(){const h=na(hoyNombre()),re=new RegExp('(^|[^a-z])'+h+'([^a-z]|$)');return S.routine.days.find(d=>na(d.name).trim()==h)||S.routine.days.find(d=>re.test(na(d.name)))||null}
+function hoyCard(){const h=hoyNombre().toUpperCase(),d=diaHoy();
+ if(!d)return `<div class=card><small class=muted>HOY · ${h}</small><div class=muted style="margin-top:4px">No hay un día configurado para hoy.</div></div>`;
+ if(!d.exercises.length)return `<div class=card><small class=muted>HOY · ${h}</small><h3 style="margin-top:4px">${esc(d.name)}${d.title?' — '+esc(d.title):''}</h3><div class=muted>Este día no tiene ejercicios.</div></div>`;
+ return `<div class=card><small class=muted>HOY · ${h}</small><h3 style="margin-top:4px">${esc(d.name)}${d.title?' — '+esc(d.title):''}</h3>${d.exercises.map(e=>`<div class=ln><b>${esc(e.name)}</b> <span class=muted>· ${+e.sets||1} × ${esc(e.reps)}</span></div>`).join('')}<button class="btn pri" style="margin-top:12px" onclick="start('${d.id}')">Comenzar entrenamiento</button></div>`}
+
 const V={};
 V.train=()=>{const dr=S.draft;if(dr.day){const d=day(dr.day);if(d)return workout(d,dr)}
- return `<h2>Entrenar</h2>${S.routine.days.length?'<div class=grid>'+S.routine.days.map(d=>`<button class=day onclick="start('${d.id}')"><small>${esc(d.name)}</small>${esc(d.title)||'Sin enfoque'}</button>`).join('')+'</div>':'<p class=muted>No hay días configurados. Creá tu rutina en Configurar.</p>'}`};
+ return `<h2>Entrenar</h2>${S.routine.days.length?hoyCard()+'<div class=grid>'+S.routine.days.map(d=>`<button class=day onclick="start('${d.id}')"><small>${esc(d.name)}</small>${esc(d.title)||'Sin enfoque'}</button>`).join('')+'</div>':'<p class=muted>No hay días configurados. Creá tu rutina en Configurar.</p>'}`};
 V.cfg=()=>{if(sub){const d=day(sub);if(d)return editDay(d)}
  return `<h2>Configurar rutinas</h2>${S.routine.days.map((d,i)=>`<div class=card><b>${esc(d.name)}</b><div class=muted>${esc(d.title)} · ${d.exercises.length} ejercicios</div><button class=btn onclick="sub='${d.id}';render()">Editar</button><button class=btn onclick="swap(S.routine.days,${i},${i-1})">Subir</button><button class=btn onclick="swap(S.routine.days,${i},${i+1})">Bajar</button><button class="btn dng" onclick="rmDay('${d.id}')">Eliminar</button></div>`).join('')}<button class="btn pri" onclick=addDay()>Agregar día</button>
  <h2 style="margin-top:28px">Mis presets</h2>${pr().map(p=>`<div class=card><b>${esc(p.name)}</b><div class=muted>${(p.days||[]).length} días</div><button class=btn onclick="shP('${p.id}')">Exportar</button><button class=btn onclick="rnP('${p.id}')">Renombrar</button><button class="btn dng" onclick="rmP('${p.id}')">Eliminar</button></div>`).join('')}<button class="btn pri" onclick=savePreset()>Guardar rutina actual como preset</button><button class="btn pri" style="margin-top:8px;background:none;color:var(--tx);border-color:var(--line)" onclick="$('#pf').click()">Importar preset</button><input type=file id=pf accept=".json,application/json" hidden onchange=impFile(this)>`};
