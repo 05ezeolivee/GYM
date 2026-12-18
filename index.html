@@ -85,7 +85,11 @@ async function pull(){if(!S.user||!navigator.onLine)return;await flush();const d
   if(r.draft&&!dy.draft&&r.draft.t>(S.draft.t||0)){S.draft=r.draft;save('draft',S.draft);ch=1}}
  else if(S.routine.days.length)mark('routine');
  const{data:ss}=await sb.from('sessions').select('id,performed_at,day_name,data').order('performed_at',{ascending:false});
- if(ss){const m=new Map(S.sessions.map(s=>[s.id,s]));ss.forEach(s=>{if(!m.has(s.id)){m.set(s.id,s);ch=1}});S.sessions=[...m.values()].sort((a,b)=>a.performed_at<b.performed_at?1:-1);save('sessions',S.sessions)}
+ if(ss){/* La nube manda (así se propagan borrados y cambios de fecha); se conservan los pendientes de subir */
+  const ids=new Set(ss.map(s=>s.id)),cut=ss.length>=1000?ss.at(-1).performed_at:'',
+  next=[...ss,...load('pending',[]).filter(s=>!ids.has(s.id)),...S.sessions.filter(s=>cut&&!ids.has(s.id)&&s.performed_at<cut)].sort((a,b)=>Date.parse(b.performed_at)-Date.parse(a.performed_at)),
+  sig=l=>l.map(s=>s.id+Date.parse(s.performed_at)).join();
+  if(sig(next)!=sig(S.sessions)){S.sessions=next;save('sessions',next);ch=1}}
  if(ch&&!/INPUT|SELECT/.test(document.activeElement?.tagName||''))render()}
 function subscribe(){const f='user_id=eq.'+S.user.id,o=t=>({event:'*',schema:'public',table:t,filter:f});
  sb.channel('gt'+S.user.id).on('postgres_changes',o('user_data'),pull).on('postgres_changes',o('sessions'),pull).subscribe()}
@@ -191,6 +195,18 @@ function chart(p){const W=330,H=180,L=38,R=38,T=14,B=26,iw=W-L-R,ih=H-T-B,CW='#8
  ${p.map((x,i)=>`<circle cx=${X(i)} cy=${YW(x.w)} r=4 fill="${CW}" stroke="#222529" stroke-width=1.5><title>${fdate(x.t)}: ${fmt(x.w)} kg</title></circle>`).join('')}
  ${p.map((x,i)=>`<rect x=${X(i)-3.5} y=${YR(x.r)-3.5} width=7 height=7 rx=1.5 fill="${CR}" stroke="#222529" stroke-width=1.5><title>${fdate(x.t)}: ${fmt1(x.r)} rep. por serie</title></rect>`).join('')}
  <text x=${L} y=${H-8} fill="#9ba1a9" font-size=10>${fdate(p[0].t)}</text><text x=${W-R} y=${H-8} fill="#9ba1a9" font-size=10 text-anchor=end>${fdate(p.at(-1).t)}</text></svg>`}
+/* Editar fecha y eliminar entrenamientos (requiere conexión) */
+async function delS(id){const s=S.sessions.find(z=>z.id==id);if(!s||!confirm('¿Eliminar el entrenamiento "'+s.day_name+'" del '+fdate(s.performed_at)+'? No se puede deshacer.'))return;
+ if(!navigator.onLine)return alert('Necesitás conexión para eliminar.');
+ const{error}=await sb.from('sessions').delete().eq('id',id);if(error)return alert('No se pudo eliminar. Probá de nuevo.');
+ save('pending',load('pending',[]).filter(z=>z.id!=id));S.sessions=S.sessions.filter(z=>z.id!=id);save('sessions',S.sessions);sub=null;render()}
+async function dateS(id,v){const s=S.sessions.find(z=>z.id==id);if(!s||!v)return;
+ if(v>MV(new Date())){alert('La fecha no puede ser futura.');return render()}
+ if(!navigator.onLine){alert('Necesitás conexión para cambiar la fecha.');return render()}
+ const at=new Date(Date.parse(s.performed_at)+(Date.parse(v)-Date.parse(MV(s.performed_at)))).toISOString();
+ await flush();const{data,error}=await sb.from('sessions').update({performed_at:at}).eq('id',id).select('id');
+ if(error||!data.length){alert('No se pudo cambiar la fecha. Probá de nuevo.');return render()}
+ s.performed_at=at;S.sessions.sort((a,b)=>Date.parse(b.performed_at)-Date.parse(a.performed_at));save('sessions',S.sessions);render()}
 function exp(){const b=new Blob([JSON.stringify({routine:S.routine,sessions:S.sessions},null,1)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='gym-tracker-'+new Date().toISOString().slice(0,10)+'.json';a.click()}
 
 /* ---------- Día de hoy según la hora de Montevideo ---------- */
@@ -274,7 +290,7 @@ V.prog=()=>{const names=[...new Set(S.sessions.flatMap(s=>s.data.exercises.map(e
  return `<h2>Progreso</h2>${sel}<div class=card style="margin-top:12px">${chart(pts)}</div><div class=big><div><span class=muted>Último peso</span><b>${fmt(last)} kg</b></div><div><span class=muted>Peso máximo</span><b>${fmt(Math.max(...w))} kg</b></div><div><span class=muted>Vs. anterior</span><b>${df===null?'—':(df>0?'+':'')+fmt(df)+' kg'}</b></div><div><span class=muted>Reps. última (prom.)</span><b>${fmt1(rl)}</b></div><div><span class=muted>Reps. vs anterior</span><b>${rd===null?'—':(rd>0?'+':'')+fmt1(rd)}</b></div><div><span class=muted>Sesiones</span><b>${pts.length}</b></div></div>
  ${[...pts].reverse().map(p=>`<div class="ln rowb"><span>${fdate(p.t)}</span><b>${fmt(p.w)} kg · ${fmt1(p.r)} rep.</b></div>`).join('')}`};
 V.hist=()=>`<h2>Historial</h2>${S.sessions.length?'<button class="btn pri" style="margin:0 0 12px" onclick="openWeek(0)">Resumen semanal</button>':''}${S.sessions.length?S.sessions.map(s=>{const st=s.data.exercises.flatMap(e=>e.sets),dn=st.filter(z=>z.done).length;
- return `<div class=card onclick="sub=sub=='${s.id}'?null:'${s.id}';render()"><div class=rowb><b>${esc(s.day_name)}</b><span class=muted>${fdate(s.performed_at)}</span></div><div class=muted>${dn} de ${st.length} series</div>${sub==s.id?s.data.exercises.map(e=>`<div class=ln><b>${esc(e.name)}</b> — ${fmt(e.weight)} kg<br><span class=muted>${e.sets.map(z=>z.reps+(z.done?'':' (no)')).join(' · ')}</span></div>`).join(''):''}</div>`}).join(''):'<p class=muted>Sin entrenamientos guardados.</p>'}<button class=btn onclick=exp()>Exportar datos (JSON)</button>`;
+ return `<div class=card onclick="sub=sub=='${s.id}'?null:'${s.id}';render()"><div class=rowb><b>${esc(s.day_name)}</b><span class=muted>${fdate(s.performed_at)}</span></div><div class=muted>${dn} de ${st.length} series</div>${sub==s.id?s.data.exercises.map(e=>`<div class=ln><b>${esc(e.name)}</b> — ${fmt(e.weight)} kg<br><span class=muted>${e.sets.map(z=>z.reps+(z.done?'':' (no)')).join(' · ')}</span></div>`).join('')+`<div class=ln onclick="event.stopPropagation()"><label>Fecha</label><input type=date value="${MV(s.performed_at)}" max="${MV(new Date())}" onchange="dateS('${s.id}',this.value)"><button class="btn dng" onclick="delS('${s.id}')">Eliminar entrenamiento</button></div>`:''}</div>`}).join(''):'<p class=muted>Sin entrenamientos guardados.</p>'}<button class=btn onclick=exp()>Exportar datos (JSON)</button>`;
 function render(){const y=scrollY;app.innerHTML=`<div class=wrap><div class=top><b>Gym Tracker</b><span class=muted id=st>${esc(stat)}</span><a onclick=logout()>Salir</a></div><div style="padding-top:12px">${V[view]()}</div></div><nav>${[['train','Entrenar'],['cfg','Configurar'],['prog','Progreso'],['hist','Historial']].map(([k,l])=>`<button class="${view==k||(view=='week'&&k=='hist')?'on':''}" onclick="go('${k}')">${l}</button>`).join('')}</nav>`;tick();scrollTo(0,y)}
 const go=k=>{view=k;sub=null;render();scrollTo(0,0)};
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
