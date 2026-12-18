@@ -35,33 +35,30 @@ const totals=(A,B)=>[['Entrenamientos','n'],['Series','sets'],['Repeticiones','r
  row(l,`${Math.round(A[k]).toLocaleString('es-UY')} <span class=muted>vs ${Math.round(B[k]).toLocaleString('es-UY')}${B[k]?' · '+sg(pct(A[k],B[k])):''}</span>`)).join('');
 const graph=rs=>chart(rs.map(r=>({t:r.t,w:r.w,r:r.r})));
 function volBars(){const m=new Map();asc().forEach(s=>{const k=monday(MV(s.performed_at));if(!m.has(k))m.set(k,weekTotals(k,addD(k,6)).vol)});
- const a=[...m].slice(-12),mx=Math.max(1,...a.map(x=>x[1]));
- return `<div class=card><h3>Volumen semanal</h3>${a.map(([k,v])=>`<div class="rowb muted"><span>${fdS(k)}</span><span>${Math.round(v).toLocaleString('es-UY')} kg</span></div><div class=bar><i style="width:${v/mx*100}%"></i></div>`).join('')}</div>`}
+ const a=[...m].slice(-12);
+ return `<div class=card><div class=ch>${ic('layers')}Volumen semanal</div>${bars(a.map(([k,v])=>({l:fdS(k),tt:'Semana del '+fdS(k),v})),'kg')}</div>`}
 function inf(){const d=report(wk),open=wk==monday(today())&&!sunday(),L=d.list,has=L.filter(x=>x.base);
  if(!L.length)return `<p class=muted>Sin entrenamientos en la semana del ${fdS(d.from)}.</p>`;
  const up=has.filter(x=>x.c.tag=='AVANCE'),bad=L.filter(x=>x.c.tag=='RETROCESO'||x.t.st=='ESTANCADO'||x.t.st=='RETROCESO');
  const bal=has.length?`Avance en ${up.length} de ${has.length} ejercicios comparables; ${bad.length} estancados o en retroceso.`:'Primera semana registrada: todavía no hay comparación.';
- return `<div class=card><small class=muted>${open?'SEMANA EN CURSO (parcial)':'INFORME SEMANAL'} · ${fdS(d.from)} – ${fdS(d.to)}</small><h3>${bal}</h3>
+ return `<div class=card><small class=muted>${ic('file-text','sm')} ${open?'SEMANA EN CURSO (parcial)':'INFORME SEMANAL'} · ${fdS(d.from)} – ${fdS(d.to)}</small><h3>${bal}</h3>
  ${up.length?row('Mayor progreso',up.slice(0,3).map(x=>esc(x.n)+' '+sg(x.c.d)).join('<br>')):''}${bad.length?row('A revisar',bad.map(x=>esc(x.n)).join('<br>')):''}</div>
- <div class=card><h3>Contra la semana anterior</h3>${totals(d.T,d.P)}</div>`+L.map(x=>`<div class=card><div class=rowb><b>${esc(x.n)}</b><span class="tag ${x.c.cls}">${x.c.tag}</span></div>
- <div class=muted>Ahora: ${rec(x.cur)}${x.base?'<br>Antes: '+rec(x.base)+' · '+sg(x.c.d):''}<br>Volumen: ${Math.round(x.cur.vol).toLocaleString('es-UY')} kg<br>Récord: ${fmt(x.top.w)} kg × ${x.top.br} (${fdate(x.top.t)})<br>Tendencia: <span class="tag ${x.t.cls}">${x.t.st}</span>${x.t.long==null?'':' · histórica '+sg(x.t.long)+' por mes'}</div>
- <div style="margin-top:8px">${tip(x.cur,x.t)}</div><details><summary class=lk>Ver gráfico</summary>${graph(x.rs)}</details></div>`).join('')+
+ <div class=card><h3>Contra la semana anterior</h3>${totals(d.T,d.P)}</div>`+L.map(x=>`<div class=card><div class=rowb><b>${esc(x.n)}</b>${tagH(x.c.tag,x.c.cls)}</div>
+ <div class=muted>Ahora: ${rec(x.cur)}${x.base?'<br>Antes: '+rec(x.base)+' · '+sg(x.c.d):''}<br>Volumen: ${Math.round(x.cur.vol).toLocaleString('es-UY')} kg<br>Récord: ${fmt(x.top.w)} kg × ${x.top.br} (${fdate(x.top.t)})<br>Tendencia: ${tagH(x.t.st,x.t.cls)}${x.t.long==null?'':' · histórica '+sg(x.t.long)+' por mes'}</div>
+ <div style="margin-top:8px">${tip(x.cur,x.t)}</div><details><summary class=lk>${ic('chart-line','sm')}Ver gráfico</summary><div style="margin-top:10px">${graph(x.rs)}</div></details></div>`).join('')+
  '<p class=muted>El rendimiento combina peso y repeticiones (1RM estimado, fórmula de Epley; es orientativo, sobre todo con más de 12 repeticiones). Se compara la mejor serie de cada semana.</p>'}
 const select=(v,opts,fn)=>`<select onchange="MP.${fn}(this.value)">${opts.map(([k,l])=>`<option value="${esc(k)}" ${k==v?'selected':''}>${esc(l)}</option>`).join('')}</select>`;
 function view_(){const ss=asc();let h='<h2>Mi progreso</h2>';if(!ss.length)return h+'<p class=muted>Sin entrenamientos guardados.</p>';
- wk=wk||monday(today());h+=[['inf','Informe'],['his','Historial'],['gra','Gráficos'],['cmp','Comparar']].map(([k,l])=>`<button class=btn style="margin:0 6px 12px 0;padding:10px 12px${tab==k?';border-color:var(--ac)':''}" onclick="MP.tab('${k}')">${l}</button>`).join('');
+ wk=wk||monday(today());h+=`<div class=seg>${[['inf','Informe','file-text'],['his','Historial','history'],['gra','Gráficos','chart-line'],['cmp','Comparar','arrow-left-right']].map(([k,l,i])=>`<button class="${tab==k?'on':''}" onclick="MP.tab('${k}')">${ic(i,'sm')}${l}</button>`).join('')}</div>`;
  if(tab=='inf')return h+inf();
  if(tab=='his')return h+[...new Set(ss.map(s=>monday(MV(s.performed_at))))].reverse().map(k=>`<button class=day style="width:100%;min-height:0;margin-bottom:10px" onclick="MP.open('${k}')"><small>${fdS(k)} – ${fdS(addD(k,6))}</small>${weekTotals(k,addD(k,6)).n} entrenamiento(s)</button>`).join('');
- if(tab=='gra'){const n=names(ss);if(!n.includes(ex))ex=n[0]||'';return h+(ex?select(ex,n.map(x=>[x,x]),'ex')+`<div class=card style="margin-top:12px">${graph(recs(ss,ex))}</div>`:'')+volBars()}
+ if(tab=='gra'){const n=names(ss);if(!n.includes(ex))ex=n[0]||'';return h+(ex?select(ex,n.map(x=>[x,x]),'ex')+`<div class=card style="margin-top:12px"><div class=ch>${ic('chart-line')}Peso y repeticiones</div>${graph(recs(ss,ex))}</div>`:'')+volBars()}
  const end=today(),a=addD(end,1-7*per),pe=addD(a,-1),pa=addD(a,-7*per),A=weekTotals(a,end),B=weekTotals(pa,pe);
  return h+select(per,[[1,'7 días'],[4,'4 semanas'],[12,'12 semanas'],[26,'26 semanas']],'per')+`<div class=card style="margin-top:12px"><div class=muted>${fdS(a)} – ${fdS(end)} vs ${fdS(pa)} – ${fdS(pe)}</div>${totals(A,B)}</div>
  <div class=card><h3>Mejor serie por ejercicio</h3>${names(A.ss).map(n=>{const top=s=>Math.max(0,...recs(s,n).map(r=>r.best)),x=top(A.ss),y=top(B.ss);return row(esc(n),y?sg(pct(x,y)):'sin dato previo')}).join('')||'<div class=muted>Sin datos.</div>'}</div>`}
 window.MP={tab:v=>{tab=v;if(v=='inf')wk=null;render()},open:k=>{wk=k;tab='inf';render();scrollTo(0,0)},ex:v=>{ex=v;render()},per:v=>{per=+v;render()}};
 V.mi=view_;
 const train=V.train;V.train=()=>{let h=train();if(!S.draft.day&&sunday()&&weekTotals(monday(today()),today()).n)
- h=h.replace('</h2>',`</h2><div class=card><h3>Tu informe semanal está listo</h3><button class="btn pri" onclick="MP.tab('inf');go('mi')">Ver informe</button></div>`);return h};
-const base=render;render=function(){base();const n=$('nav');if(!n)return;
- n.insertAdjacentHTML('beforeend',`<button class="${view=='mi'?'on':''}" onclick="MP.tab('inf');go('mi')">Mi progreso</button>`);
- n.querySelectorAll('button').forEach(b=>b.style.fontSize='12.5px')};
+ h=h.replace('</h2>',`</h2><div class=card><div class=ch>${ic('file-text')}Tu informe semanal está listo</div><button class="btn pri" onclick="MP.tab('inf');go('mi')">Ver informe${ic('chevron-right')}</button></div>`);return h};
 if(S.user)render();
 })();

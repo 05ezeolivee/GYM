@@ -9,7 +9,7 @@
    La clave anon es pública por diseño; la seguridad la dan las políticas RLS del paso 3. Nunca usar la clave `service_role`.
 
 ## 2. GitHub Pages
-1. Crear repositorio y subir los 6 archivos (`index.html`, `sw.js`, `manifest.json`, `icon.svg`, `schema.sql`, `README.md`).
+1. Crear repositorio y subir los 7 archivos (`index.html`, `progreso.js`, `sw.js`, `manifest.json`, `icon.svg`, `schema.sql`, `README.md`).
 2. Settings > Pages > Source: rama `main`, carpeta `/ (root)`.
 3. La app queda en `https://USUARIO.github.io/REPO/`.
 
